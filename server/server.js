@@ -8,6 +8,7 @@ const connectDB = require("./config/db");
 const circuitRoutes = require("./routes/circuitRoutes");
 const historyRoutes = require("./routes/historyRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
+const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
 
@@ -36,6 +37,9 @@ app.use((req, res) => {
     });
 });
 
+// Centralized application error handling
+app.use(errorHandler);
+
 // Server configuration
 const PORT = process.env.PORT || 5000;
 
@@ -53,4 +57,8 @@ const startServer = async () => {
     }
 };
 
-startServer();
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = app;
