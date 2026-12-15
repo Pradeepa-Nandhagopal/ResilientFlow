@@ -16,6 +16,7 @@ The application does not replace a real inventory system. It uses an in-memory s
 - **Request history:** Stores executed inventory requests in MongoDB, including status, status code, response time, circuit state, and error message.
 - **Analytics dashboard:** Displays total, successful, and failed requests; success rate; average response time; circuit state; and bulkhead statistics.
 - **Live refresh:** The React dashboard refreshes analytics and history every five seconds and also provides a manual refresh action.
+- **API input validation:** Rejects unsupported query parameters and non-empty request bodies for routes that do not accept input, with consistent JSON 400 responses through centralized error handling.
 
 ## Technology Stack
 
@@ -200,11 +201,12 @@ Run a specific test file:
 node --test tests/circuitBreaker.test.js
 node --test tests/bulkhead.test.js
 node --test tests/errorHandler.test.js
+node --test tests/requestValidation.test.js
 ```
 
 ## Testing
 
-The backend tests use `node:test`. The suite includes Opossum behavior, bulkhead concurrency, malformed JSON, generic application errors, database-like error redaction, and exposed/non-exposed 4xx error responses.
+The backend tests use `node:test`. The suite includes Opossum behavior, bulkhead concurrency, malformed JSON, generic application errors, database-like error redaction, exposed/non-exposed 4xx error responses, unsupported query parameters, and unsupported request bodies.
 
 Run the complete server suite:
 
@@ -215,9 +217,9 @@ npm test
 
 Verified server-suite result:
 
-- 9 tests passed
+- 12 tests passed
 - 0 tests failed
-- Includes 2 circuit-breaker tests, 2 bulkhead tests, and 5 error-handler tests
+- Includes 2 circuit-breaker tests, 2 bulkhead tests, 5 error-handler tests, and 3 API input-validation tests
 
 The existing repository instructions also document this focused test-name command:
 
@@ -273,6 +275,8 @@ Documented activities in this repository include:
 - Redacting stack traces and database details from client responses.
 - Updating the history and analytics controllers to delegate unexpected database failures to centralized middleware.
 - Adding five HTTP-level error-handler tests and running the complete server test suite.
+- Reviewing API routes and adding dependency-free validation for unsupported query parameters and non-empty request bodies.
+- Adding three focused API input-validation tests and running the complete backend server suite.
 - Creating this root README from the verified repository source and package manifests.
 
 No application behavior was intentionally replaced outside the centralized error-handling implementation described here.
