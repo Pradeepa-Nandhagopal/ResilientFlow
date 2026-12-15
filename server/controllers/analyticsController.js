@@ -3,7 +3,7 @@ const Request = require("../models/Request");
 const breaker = require("../services/circuitBreaker");
 const bulkhead = require("../services/bulkhead");
 
-const getAnalytics = async (req, res) => {
+const getAnalytics = async (req, res, next) => {
     try {
         const totalRequests = await Request.countDocuments();
 
@@ -57,11 +57,7 @@ const getAnalytics = async (req, res) => {
         });
 
     } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Unable to retrieve analytics",
-            error: error.message
-        });
+        next(error);
     }
 };
 
