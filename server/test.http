@@ -1,0 +1,25 @@
+### Enable failures
+POST http://localhost:5000/api/circuit/failure/on
+
+### Execute inventory request
+GET http://localhost:5000/api/circuit/execute
+
+### Check circuit status
+GET http://localhost:5000/api/circuit/status
+
+### Disable failures
+POST http://localhost:5000/api/circuit/failure/off
+
+
+### Retrieve request history
+GET http://localhost:5000/api/history
+
+
+### Dashboard Analytics
+GET http://localhost:5000/api/analytics
+
+###
+GET http://localhost:5000/api/invalid
+
+###
+GET http://localhost:5000/api/analytics
