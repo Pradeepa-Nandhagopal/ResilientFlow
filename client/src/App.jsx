@@ -63,7 +63,7 @@ function App() {
       setBulkhead(analyticsRes.data.bulkhead);
       setHistory(historyRes.data.data || []);
       setError("");
-    } catch (err) {
+    } catch {
       setError(
           "Unable to connect to backend. Check whether server is running."
       );
@@ -83,7 +83,7 @@ function App() {
       setFailureEnabled(enabled);
       setError("");
       await fetchDashboard();
-    } catch (err) {
+    } catch {
       setError("Unable to change failure simulation.");
     } finally {
       setActionLoading(false);
@@ -127,7 +127,7 @@ const saveSimulation = async () => {
     try {
       await axios.get(`${API}/circuit/execute`);
       setError("");
-    } catch (err) {
+    } catch {
       // Failed requests are also saved in MongoDB.
       setError("Inventory request failed. Check request history.");
     } finally {
@@ -137,7 +137,7 @@ const saveSimulation = async () => {
   };
 
   useEffect(() => {
-    fetchDashboard();
+    void Promise.resolve().then(fetchDashboard);
 
     const interval = setInterval(fetchDashboard, 5000);
 
