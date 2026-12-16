@@ -14,7 +14,7 @@ The application does not replace a real inventory system. It uses an in-memory s
 - **Bulkhead:** Limits inventory execution to five concurrent calls and queues additional calls for up to five seconds.
 - **Failure simulation:** Enables or disables a simulated inventory-service failure through dashboard controls or API calls.
 - **Request history:** Stores executed inventory requests in MongoDB, including status, status code, response time, circuit state, and error message.
-- **Analytics dashboard:** Displays total, successful, and failed requests; success rate; average response time; circuit state; and bulkhead statistics.
+- **Analytics dashboard:** Displays request statistics, success and failure rates, response-time trends, failure trends, circuit-breaker status, bulkhead monitoring, incident analysis, and service reliability metrics.
 - **Live refresh:** The React dashboard refreshes analytics and history every five seconds and also provides a manual refresh action.
 - **API input validation:** Rejects unsupported query parameters and non-empty request bodies for routes that do not accept input, with consistent JSON 400 responses through centralized error handling.
 
@@ -71,6 +71,7 @@ The API base URL is `http://localhost:5000/api` when using the repository enviro
 | `GET` | `/api/circuit/status` | Return circuit state, Opossum statistics, and bulkhead statistics. |
 | `POST` | `/api/circuit/failure/on` | Enable simulated inventory failure. |
 | `POST` | `/api/circuit/failure/off` | Disable simulated inventory failure. |
+| `PUT` | `/api/circuit/simulation` | Update failure simulation settings. |
 | `GET` | `/api/history` | Return up to the most recent 100 persisted request records. |
 | `GET` | `/api/analytics` | Return totals, success rate, average response time, circuit state, failure mode, and bulkhead statistics. |
 
@@ -299,7 +300,7 @@ No application behavior was intentionally replaced outside the centralized error
 - Add pagination and filtering for request history and analytics.
 - Add Mongoose indexes and validation for response time and HTTP method fields.
 - Add integration tests for controllers, MongoDB, startup, and unknown-route behavior.
-- Add bulkhead queue timeout and exception-path tests and circuit timeout/half-open recovery tests.
+- Add bulkhead exception-path and circuit timeout/half-open recovery tests.
 - Add a frontend build/lint verification record and environment-specific CORS configuration.
 - Add graceful shutdown and health/readiness endpoints.
 - Add screenshots to the placeholder section after completing local runs.
