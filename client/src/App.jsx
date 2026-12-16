@@ -1,7 +1,5 @@
 
-
-
-import { useEffect, useState } from "react";
+import { useEffect,useRef ,useState } from "react";
 import axios from "axios";
 import {
   Activity,
@@ -18,12 +16,14 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   Tooltip,
-  CartesianGrid
+  CartesianGrid,
+  Legend
 } from "recharts";
-
 import "./App.css";
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -34,15 +34,22 @@ function App() {
   const [bulkhead, setBulkhead] = useState({});
   const [activePage, setActivePage] = useState("Dashboard");
   const [failureEnabled, setFailureEnabled] = useState(false);
+  const [simulation, setSimulation] = useState({
+  enabled: false,
+  failureRate: 100,
+  responseDelay: 3000
+});
+  const simulationDirtyRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
 
   const fetchDashboard = async () => {
     try {
-      const [analyticsRes, historyRes] = await Promise.all([
+      const [analyticsRes, historyRes, circuitRes] = await Promise.all([
         axios.get(`${API}/analytics`),
-        axios.get(`${API}/history`)
+        axios.get(`${API}/history`),
+        axios.get(`${API}/circuit/status`)
       ]);
 
       setAnalytics(analyticsRes.data.analytics);
@@ -50,6 +57,9 @@ function App() {
       setFailureEnabled(
           analyticsRes.data.failureSimulationEnabled
       );
+      if (!simulationDirtyRef.current && circuitRes.data.simulation) {
+        setSimulation(circuitRes.data.simulation);
+      }
       setBulkhead(analyticsRes.data.bulkhead);
       setHistory(historyRes.data.data || []);
       setError("");
@@ -79,6 +89,37 @@ function App() {
       setActionLoading(false);
     }
   };
+
+
+const saveSimulation = async () => {
+  setActionLoading(true);
+
+  const configToSave = {
+    enabled: simulation.enabled,
+    failureRate: Number(simulation.failureRate),
+    responseDelay: Number(simulation.responseDelay)
+  };
+
+  try {
+    const response = await axios.put(`${API}/circuit/simulation`, configToSave);
+
+    // Use the server's returned configuration when available.
+    const savedConfig = response.data?.simulation ?? configToSave;
+
+    simulationDirtyRef.current = false;
+    setSimulation(savedConfig);
+    setFailureEnabled(savedConfig.enabled);
+    setError("");
+    await fetchDashboard();
+  } catch (err) {
+    setError(
+      err.response?.data?.message || "Unable to save simulation configuration."
+    );
+  } finally {
+    setActionLoading(false);
+  }
+};
+
 
   const executeRequest = async () => {
     setActionLoading(true);
@@ -209,6 +250,12 @@ function App() {
                   actionLoading={actionLoading}
                   analytics={analytics}
                   history={history}
+                  simulation={simulation}
+                  setSimulation={(updater) => {
+                    simulationDirtyRef.current = true;
+                    setSimulation(updater);
+                  }}
+                  saveSimulation={saveSimulation}
               />
           )}
 
@@ -236,6 +283,47 @@ function DashboardPage({
                          actionLoading,
                          failureEnabled
                        }) {
+  const sloTarget = 99.9;
+  const totalRequests = analytics?.totalRequests ?? 0;
+  const successfulRequests = analytics?.successfulRequests ?? 0;
+  const failedRequests = analytics?.failedRequests ?? 0;
+  const availability = totalRequests > 0
+    ? (successfulRequests / totalRequests) * 100
+    : null;
+  const allowedErrorRate = 1 - sloTarget / 100;
+  const observedErrorRate = totalRequests > 0
+    ? failedRequests / totalRequests
+    : 0;
+  const errorBudgetRemaining = totalRequests > 0
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          ((allowedErrorRate - observedErrorRate) / allowedErrorRate) * 100
+        )
+      )
+    : null;
+  const circuitHealthClass = circuitState === "CLOSED"
+    ? "state-closed"
+    : circuitState === "OPEN"
+      ? "state-open"
+      : "state-half-open";
+                          const latencyData = [...history]
+    .slice(0, 20)
+    .reverse()
+    .map((item, index) => ({
+      request: index + 1,
+      latency: item.responseTime ?? 0,
+      time: new Date(item.createdAt).toLocaleTimeString()
+    }));
+                          const failureTrendData = [...history]
+                            .slice(0, 20)
+                            .reverse()
+                            .map((item, index) => ({
+                              request: index + 1,
+                              successful: item.status === "SUCCESS" ? 1 : 0,
+                              failed: item.status === "FAILED" ? 1 : 0
+                            }));
   return (
       <>
         <section
@@ -284,6 +372,27 @@ function DashboardPage({
               value={`${analytics?.successRate ?? 0}%`}
               icon={<Activity />}
           />
+
+          <StatCard
+              label="Failure Rate"
+              value={`${
+                analytics?.totalRequests
+                  ? (
+                      (analytics.failedRequests /
+                        analytics.totalRequests) * 100
+                    ).toFixed(2)
+                  : 0
+              }%`}
+              icon={<ShieldAlert />}
+              color="red"
+          />
+
+          <StatCard
+              label="Average Response Time"
+              value={`${analytics?.averageResponseTime ?? 0} ms`}
+              icon={<Clock />}
+          />
+
         </section>
 
         <section className="content-grid">
@@ -325,6 +434,156 @@ function DashboardPage({
           </div>
         </section>
 
+        <section className="panel latency-panel">
+          <h3>Response Latency Trend</h3>
+          <p className="panel-subtitle">
+            Response time across the latest 20 recorded requests.
+          </p>
+
+          <div className="chart-container">
+            <ResponsiveContainer width="100%" height={280}>
+              <LineChart data={latencyData}>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="#26354b"
+                />
+                <XAxis
+                  dataKey="request"
+                  stroke="#8797b0"
+                  label={{
+                    value: "Recent requests",
+                    position: "insideBottom",
+                    offset: -5,
+                    fill: "#8797b0"
+                  }}
+                />
+                <YAxis stroke="#8797b0" />
+                <Tooltip
+                  contentStyle={{
+                    background: "#111c30",
+                    border: "1px solid #23334c",
+                    color: "#e7edf7"
+                  }}
+                  labelFormatter={(value) => `Request ${value}`}
+                  formatter={(value) => [`${value} ms`, "Latency"]}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="latency"
+                  stroke="#5795ff"
+                  strokeWidth={3}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="chart-card">
+            <h3>Request Failure Trend</h3>
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={failureTrendData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#263449" />
+                <XAxis dataKey="request" stroke="#94a3b8" />
+                <YAxis
+                  stroke="#94a3b8"
+                  allowDecimals={false}
+                  domain={[0, 1]}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#111c30",
+                    border: "1px solid #23334c",
+                    color: "#e7edf7"
+                  }}
+                  labelFormatter={(value) => `Request ${value}`}
+                  formatter={(value, name) => [
+                    value === 1 ? "Yes" : "No",
+                    name
+                  ]}
+                />
+                <Legend />
+                <Bar
+                  dataKey="successful"
+                  name="Successful"
+                  fill="#22c55e"
+                />
+                <Bar
+                  dataKey="failed"
+                  name="Failed"
+                  fill="#ef4444"
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+
+        <IncidentAnalysis
+          history={history}
+          analytics={analytics}
+          circuitState={circuitState}
+        />
+
+        <section className="panel reliability-panel">
+          <h3>Service Health &amp; Reliability</h3>
+          <p className="panel-subtitle">
+            Based on all recorded requests since monitoring began, with a {sloTarget}% availability objective.
+
+          </p>
+
+          <div className="reliability-grid">
+            <div className="reliability-metric">
+              <span className="reliability-label">Availability</span>
+              <strong className="reliability-value">
+                {availability === null ? "—" : `${availability.toFixed(2)}%`}
+              </strong>
+            </div>
+
+            <div className="reliability-metric">
+              <span className="reliability-label">Error Budget Remaining</span>
+              <strong className="reliability-value">
+                {errorBudgetRemaining === null
+                  ? "—"
+                  : `${errorBudgetRemaining.toFixed(2)}%`}
+              </strong>
+              {errorBudgetRemaining !== null && (
+                <div
+                  className="reliability-budget-track"
+                  role="progressbar"
+                  aria-label="Error budget remaining"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Number(errorBudgetRemaining.toFixed(2))}
+                >
+                  <span style={{ width: `${errorBudgetRemaining}%` }} />
+                </div>
+              )}
+            </div>
+
+            <div className="reliability-metric">
+              <span className="reliability-label">
+                Successful vs Failed Requests
+              </span>
+              <div className="reliability-counts">
+                <span className="state-closed">
+                  {successfulRequests} successful
+                </span>
+                <span className="state-open">
+                  {failedRequests} failed
+                </span>
+              </div>
+            </div>
+
+            <div className="reliability-metric">
+              <span className="reliability-label">
+                Current Circuit Breaker Health
+              </span>
+              <strong className={`reliability-value ${circuitHealthClass}`}>
+                {circuitState}
+              </strong>
+            </div>
+          </div>
+        </section>
+
         <FailureControls
             executeRequest={executeRequest}
             toggleFailure={toggleFailure}
@@ -345,7 +604,11 @@ function CircuitBreakerPage({
                               executeRequest,
                               actionLoading,
                               analytics,
-                              history
+                              history,
+                              simulation,
+                              setSimulation,
+                              saveSimulation
+
                             }) {
   return (
       <>
@@ -403,6 +666,96 @@ function CircuitBreakerPage({
               value={`${analytics?.averageResponseTime ?? 0} ms`}
               icon={<Clock />}
           />
+        </section>
+
+        <section className="panel simulation-settings">
+          <div className="simulation-settings-heading">
+            <div>
+              <h3>Simulation Configuration</h3>
+              <p className="panel-subtitle">
+                Configure inventory service failure behaviour.
+              </p>
+            </div>
+            <strong>
+              {simulation.enabled ? "ENABLED" : "DISABLED"}
+            </strong>
+          </div>
+
+          <div className="simulation-field">
+            <div className="simulation-label-row">
+              <label htmlFor="failureRate">Failure Probability</label>
+              <strong>{simulation.failureRate}%</strong>
+            </div>
+
+            <input
+              id="failureRate"
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={simulation.failureRate}
+              onChange={(e) =>
+                setSimulation((current) => ({
+                  ...current,
+                  failureRate: Number(e.target.value)
+                }))
+              }
+            />
+            <div className="simulation-range-labels">
+              <span>0%</span>
+              <span>100%</span>
+            </div>
+          </div>
+
+          <div className="simulation-field">
+            <div className="simulation-label-row">
+              <label htmlFor="responseDelay">Response Delay</label>
+              <strong>{simulation.responseDelay} ms</strong>
+            </div>
+
+            <input
+              id="responseDelay"
+              type="range"
+              min="0"
+              max="4000"
+              step="100"
+              value={simulation.responseDelay}
+              onChange={(e) =>
+                setSimulation((current) => ({
+                  ...current,
+                  responseDelay: Number(e.target.value)
+                }))
+              }
+            />
+            <div className="simulation-range-labels">
+              <span>0 ms</span>
+              <span>4000 ms</span>
+            </div>
+          </div>
+
+          <div className="simulation-settings-footer">
+            <label>
+              <input
+                type="checkbox"
+                checked={simulation.enabled}
+                onChange={(e) =>
+                  setSimulation((current) => ({
+                    ...current,
+                    enabled: e.target.checked
+                  }))
+                }
+              />
+              Enable failure simulation
+            </label>
+
+            <button
+              className="execute-btn"
+              onClick={saveSimulation}
+              disabled={actionLoading}
+            >
+              {actionLoading ? "Saving..." : "Save Configuration"}
+            </button>
+          </div>
         </section>
 
         <FailureControls
@@ -544,6 +897,8 @@ function BulkheadSummary({ bulkhead }) {
   );
 }
 
+
+
 function FailureControls({
                            executeRequest,
                            toggleFailure,
@@ -592,12 +947,73 @@ function FailureControls({
 }
 
 function RequestHistory({ history }) {
+  const [endpointSearch, setEndpointSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [methodFilter, setMethodFilter] = useState("ALL");
+  const methods = [...new Set(history.map((item) => item.method))].sort();
+  const filteredHistory = history.filter((item) => {
+    const matchesEndpoint = item.endpoint
+      .toLowerCase()
+      .includes(endpointSearch.trim().toLowerCase());
+    const matchesStatus =
+      statusFilter === "ALL" || item.status === statusFilter;
+    const matchesMethod =
+      methodFilter === "ALL" || item.method === methodFilter;
+
+    return matchesEndpoint && matchesStatus && matchesMethod;
+  });
+
   return (
       <section className="panel history-panel">
-        <h3>Recent Request History</h3>
-        <p className="panel-subtitle">
-          Latest recorded API requests from MongoDB
-        </p>
+        <div className="history-heading">
+          <div>
+            <h3>Live Request Log</h3>
+            <p className="panel-subtitle">
+              Latest recorded API requests from MongoDB
+            </p>
+          </div>
+          <span className="live-indicator">
+            <span className="live-indicator-dot" />
+            LIVE
+          </span>
+        </div>
+
+        <div className="history-filters">
+          <label>
+            Search endpoint
+            <input
+              type="search"
+              placeholder="Search API endpoint"
+              value={endpointSearch}
+              onChange={(event) => setEndpointSearch(event.target.value)}
+            />
+          </label>
+          <label>
+            Status
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="ALL">All statuses</option>
+              <option value="SUCCESS">Success</option>
+              <option value="FAILED">Failed</option>
+            </select>
+          </label>
+          <label>
+            Method
+            <select
+              value={methodFilter}
+              onChange={(event) => setMethodFilter(event.target.value)}
+            >
+              <option value="ALL">All methods</option>
+              {methods.map((method) => (
+                <option key={method} value={method}>
+                  {method}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <div className="table-wrapper">
           <table>
@@ -606,14 +1022,14 @@ function RequestHistory({ history }) {
               <th>Endpoint</th>
               <th>Method</th>
               <th>Status</th>
-              <th>Response Time</th>
+              <th>Response Latency</th>
               <th>Circuit State</th>
               <th>Time</th>
             </tr>
             </thead>
 
             <tbody>
-            {history.map((item) => (
+            {filteredHistory.map((item) => (
                 <tr key={item._id}>
                   <td>{item.endpoint}</td>
                   <td>{item.method}</td>
@@ -629,22 +1045,121 @@ function RequestHistory({ history }) {
                   </span>
                   </td>
                   <td>{item.responseTime} ms</td>
-                  <td>{item.circuitState}</td>
+                  <td>
+                    <span className={`circuit-state-pill state-${item.circuitState.toLowerCase()}`}>
+                      {item.circuitState}
+                    </span>
+                  </td>
                   <td>
                     {new Date(item.createdAt).toLocaleTimeString()}
                   </td>
                 </tr>
             ))}
 
-            {history.length === 0 && (
+            {filteredHistory.length === 0 && (
                 <tr>
-                  <td colSpan="6">No request history available.</td>
+                  <td colSpan="6">
+                    {history.length === 0
+                      ? "No request history available."
+                      : "No requests match these filters."}
+                  </td>
                 </tr>
             )}
             </tbody>
           </table>
         </div>
       </section>
+  );
+}
+
+
+function IncidentAnalysis({ history, analytics, circuitState }) {
+  const failedRequests = history.filter(
+    (item) => item.status === "FAILED"
+  );
+
+  const failureRate = analytics?.totalRequests
+    ? (
+        (analytics.failedRequests / analytics.totalRequests) * 100
+      ).toFixed(2)
+    : "0.00";
+
+  const recentIncidents = failedRequests.slice(0, 5);
+
+  return (
+    <section className="panel incident-panel">
+      <div className="incident-heading">
+        <div>
+          <h3>Incident & Failure Analysis</h3>
+          <p className="panel-subtitle">
+            Recent service failures from MongoDB request history.
+          </p>
+        </div>
+
+        <span className={`incident-state incident-${circuitState.toLowerCase()}`}>
+          {circuitState}
+        </span>
+      </div>
+
+      <div className="incident-summary">
+        <div>
+          <span>Total Failed Requests</span>
+          <strong>{analytics?.failedRequests ?? 0}</strong>
+        </div>
+
+        <div>
+          <span>Failure Rate</span>
+          <strong>{failureRate}%</strong>
+        </div>
+
+        <div>
+          <span>Recent Failures</span>
+          <strong>{failedRequests.length}</strong>
+        </div>
+      </div>
+
+      <h4>Recent Incidents</h4>
+
+      <div className="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Endpoint</th>
+              <th>HTTP Status</th>
+              <th>Response Time</th>
+              <th>Circuit State</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {recentIncidents.map((item) => (
+              <tr key={item._id}>
+                <td>{item.endpoint}</td>
+                <td>
+                  <span className="status-pill failed-pill">
+                    {item.statusCode ?? "N/A"}
+                  </span>
+                </td>
+                <td>{item.responseTime ?? 0} ms</td>
+                <td>{item.circuitState ?? "N/A"}</td>
+                <td>
+                  {item.createdAt
+                    ? new Date(item.createdAt).toLocaleString()
+                    : "N/A"}
+                </td>
+              </tr>
+            ))}
+
+            {recentIncidents.length === 0 && (
+              <tr>
+                <td colSpan="5">No failed requests in the available history.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

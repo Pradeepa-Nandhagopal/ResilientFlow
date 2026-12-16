@@ -21,7 +21,7 @@ const saveRequest = async (data) => {
 };
 
 // Execute inventory request
-const executeRequest = async (req, res) => {
+const executeRequest = async (req, res, next) => {
     const startTime = Date.now();
 
     try {
@@ -81,7 +81,8 @@ const getCircuitStatus = (req, res) => {
     res.status(200).json({
         state: getState(),
         stats: breaker.stats,
-        bulkhead: bulkhead.getStats()
+        bulkhead: bulkhead.getStats(),
+        simulation: breaker.getSimulationConfig()
     });
 };
 
@@ -91,7 +92,8 @@ const enableFailure = (req, res) => {
 
     res.status(200).json({
         success: true,
-        message: "Failure simulation ENABLED"
+        message: "Failure simulation ENABLED",
+        simulation: breaker.getSimulationConfig()
     });
 };
 
@@ -101,13 +103,36 @@ const disableFailure = (req, res) => {
 
     res.status(200).json({
         success: true,
-        message: "Failure simulation DISABLED"
+        message: "Failure simulation DISABLED",
+        simulation: breaker.getSimulationConfig()
     });
+};
+
+// Configure failure simulation
+const configureSimulation = (req, res, next) => {
+    try {
+        const { enabled, failureRate, responseDelay } = req.body;
+
+        breaker.configureSimulation({
+            enabled,
+            failureRate,
+            responseDelay
+        });
+
+        res.status(200).json({
+            success: true,
+            message: "Simulation configuration updated",
+            simulation: breaker.getSimulationConfig()
+        });
+    } catch (error) {
+        next(error);
+    }
 };
 
 module.exports = {
     executeRequest,
     getCircuitStatus,
     enableFailure,
-    disableFailure
+    disableFailure,
+    configureSimulation
 };

@@ -12,18 +12,83 @@ test("Bulkhead should allow requests within concurrency limit", async () => {
     assert.equal(result, "Request successful");
 });
 
-test("Bulkhead should not exceed 5 concurrent requests", async () => {
-    const tasks = Array.from({ length: 10 }, () =>
+test("Bulkhead should allow only 5 concurrent requests", async () => {
+    let releaseTasks;
+    const taskGate = new Promise(resolve => {
+        releaseTasks = resolve;
+    });
+    let activeTasks = 0;
+    let peakActiveTasks = 0;
+    let notifyFiveStarted;
+    const fiveStarted = new Promise(resolve => {
+        notifyFiveStarted = resolve;
+    });
+
+    const tasks = Array.from({ length: 7 }, (_, index) =>
         bulkhead.execute(async () => {
-            await new Promise(resolve => setTimeout(resolve, 100));
-            return true;
+            activeTasks++;
+            peakActiveTasks = Math.max(peakActiveTasks, activeTasks);
+            if (peakActiveTasks === 5) notifyFiveStarted();
+
+            try {
+                await taskGate;
+                return index;
+            } finally {
+                activeTasks--;
+            }
         })
     );
+
+    try {
+        await fiveStarted;
+        assert.equal(peakActiveTasks, 5);
+        assert.equal(bulkhead.getStats().activeRequests, 5);
+        assert.equal(bulkhead.getStats().waitingRequests, 2);
+    } finally {
+        releaseTasks();
+    }
 
     const results = await Promise.all(tasks);
     const stats = bulkhead.getStats();
 
-    assert.equal(results.length, 10);
-    assert.ok(stats.peakActiveRequests <= 5);
+    assert.equal(results.length, 7);
+    assert.equal(peakActiveTasks, 5);
+    assert.equal(stats.peakActiveRequests, 5);
     assert.equal(stats.maxConcurrentCalls, 5);
+    assert.equal(stats.waitingRequests, 0);
+});
+
+test("Bulkhead should remove timed-out requests from the waiting queue", async () => {
+    let releaseTasks;
+    const taskGate = new Promise(resolve => {
+        releaseTasks = resolve;
+    });
+    const activeTasks = Array.from({ length: 5 }, () =>
+        bulkhead.execute(() => taskGate)
+    );
+    let timedOutTaskRan = false;
+    const queuedTask = bulkhead.execute(() => {
+        timedOutTaskRan = true;
+    });
+
+    assert.equal(bulkhead.getStats().activeRequests, 5);
+    assert.equal(bulkhead.getStats().waitingRequests, 1);
+
+    try {
+        await assert.rejects(
+            queuedTask,
+            /Bulkhead limit exceeded: wait time expired/
+        );
+        assert.equal(bulkhead.getStats().waitingRequests, 0);
+    } finally {
+        releaseTasks();
+    }
+
+    await Promise.all(activeTasks);
+    assert.equal(timedOutTaskRan, false);
+    assert.equal(
+        await bulkhead.execute(() => "Fresh request successful"),
+        "Fresh request successful"
+    );
+    assert.equal(bulkhead.getStats().waitingRequests, 0);
 });

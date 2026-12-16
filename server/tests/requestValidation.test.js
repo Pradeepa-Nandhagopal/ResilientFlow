@@ -1,3 +1,4 @@
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -17,11 +18,8 @@ async function withTestServer(run) {
     } finally {
         await new Promise((resolve, reject) => {
             server.close((error) => {
-                if (error) {
-                    reject(error);
-                } else {
-                    resolve();
-                }
+                if (error) reject(error);
+                else resolve();
             });
         });
     }
@@ -34,6 +32,7 @@ test("API routes reject unsupported query parameters consistently", async () => 
             ["GET", "/api/circuit/status?unexpected=value"],
             ["POST", "/api/circuit/failure/on?unexpected=value"],
             ["POST", "/api/circuit/failure/off?unexpected=value"],
+            ["PUT", "/api/circuit/simulation?unexpected=value"],
             ["GET", "/api/history?unexpected=value"],
             ["GET", "/api/analytics?unexpected=value"]
         ];
@@ -52,7 +51,10 @@ test("API routes reject unsupported query parameters consistently", async () => 
 
 test("Failure-toggle routes reject non-empty request bodies", async () => {
     await withTestServer(async (baseUrl) => {
-        for (const path of ["/api/circuit/failure/on", "/api/circuit/failure/off"]) {
+        for (const path of [
+            "/api/circuit/failure/on",
+            "/api/circuit/failure/off"
+        ]) {
             const requests = [
                 {
                     headers: { "Content-Type": "application/json" },
@@ -76,6 +78,109 @@ test("Failure-toggle routes reject non-empty request bodies", async () => {
                     message: "Request body is not supported"
                 });
             }
+        }
+    });
+});
+
+test("Simulation endpoint accepts valid configuration", async () => {
+    await withTestServer(async (baseUrl) => {
+        const response = await fetch(`${baseUrl}/api/circuit/simulation`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                enabled: true,
+                failureRate: 70,
+                responseDelay: 1000
+            })
+        });
+
+        assert.equal(response.status, 200);
+
+        const result = await response.json();
+
+        assert.equal(result.success, true);
+        assert.deepEqual(result.simulation, {
+            enabled: true,
+            failureRate: 70,
+            responseDelay: 1000
+        });
+    });
+});
+
+test("Simulation endpoint rejects invalid failure rates", async () => {
+    await withTestServer(async (baseUrl) => {
+        for (const failureRate of [-1, 101]) {
+            const response = await fetch(`${baseUrl}/api/circuit/simulation`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled: true,
+                    failureRate,
+                    responseDelay: 1000
+                })
+            });
+
+            assert.equal(response.status, 400);
+
+            const result = await response.json();
+            assert.equal(result.success, false);
+            assert.equal(result.message, "Invalid simulation configuration");
+        }
+    });
+});
+
+test("Simulation endpoint rejects invalid response delays", async () => {
+    await withTestServer(async (baseUrl) => {
+        for (const responseDelay of [-1, 4001, 2.5]) {
+            const response = await fetch(`${baseUrl}/api/circuit/simulation`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled: true,
+                    failureRate: 50,
+                    responseDelay
+                })
+            });
+
+            assert.equal(response.status, 400);
+
+            const result = await response.json();
+            assert.equal(result.success, false);
+            assert.equal(result.message, "Invalid simulation configuration");
+        }
+    });
+});
+
+test("Simulation endpoint rejects missing and unsupported fields", async () => {
+    await withTestServer(async (baseUrl) => {
+        const invalidConfigurations = [
+            {
+                enabled: true,
+                failureRate: 50
+            },
+            {
+                enabled: true,
+                failureRate: 50,
+                responseDelay: 1000,
+                extraField: "not allowed"
+            },
+            {
+                failureRate: 50,
+                responseDelay: 1000
+            }
+        ];
+
+        for (const configuration of invalidConfigurations) {
+            const response = await fetch(`${baseUrl}/api/circuit/simulation`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(configuration)
+            });
+
+            assert.equal(response.status, 400);
+
+            const result = await response.json();
+            assert.equal(result.success, false);
         }
     });
 });
