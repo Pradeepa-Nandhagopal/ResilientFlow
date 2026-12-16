@@ -52,7 +52,65 @@ test("Circuit breaker should open after repeated failures", async () => {
     }
 });
 
-// Test 3: Accept valid simulation configuration
+// Test 3: Reject requests that exceed the circuit timeout
+test("Circuit breaker should time out slow requests", async () => {
+    const service = () => new Promise(resolve => {
+        setTimeout(() => resolve("Late response"), 50);
+    });
+
+    const breaker = new CircuitBreaker(service, {
+        timeout: 10,
+        errorThresholdPercentage: 50,
+        resetTimeout: 100,
+        volumeThreshold: 2
+    });
+
+    try {
+        await assert.rejects(
+            breaker.fire(),
+            error => error.code === "ETIMEDOUT"
+        );
+        assert.equal(breaker.stats.timeouts, 1);
+    } finally {
+        breaker.shutdown();
+    }
+});
+
+// Test 4: Close the circuit after a successful half-open request
+test("Circuit breaker should recover after a successful half-open request", async () => {
+    let shouldFail = true;
+    const service = async () => {
+        if (shouldFail) {
+            throw new Error("Inventory service unavailable");
+        }
+
+        return "Inventory service recovered";
+    };
+
+    const breaker = new CircuitBreaker(service, {
+        timeout: 500,
+        errorThresholdPercentage: 50,
+        resetTimeout: 50,
+        volumeThreshold: 1
+    });
+
+    try {
+        await assert.rejects(breaker.fire());
+        assert.equal(breaker.opened, true);
+
+        await new Promise(resolve => setTimeout(resolve, 75));
+        assert.equal(breaker.halfOpen, true);
+
+        shouldFail = false;
+        assert.equal(await breaker.fire(), "Inventory service recovered");
+        assert.equal(breaker.opened, false);
+        assert.equal(breaker.halfOpen, false);
+    } finally {
+        breaker.shutdown();
+    }
+});
+
+// Test 5: Accept valid simulation configuration
 test("Simulation should accept valid configuration", () => {
     simulationBreaker.configureSimulation({
         enabled: true,
@@ -72,7 +130,7 @@ test("Simulation should accept valid configuration", () => {
     simulationBreaker.configureSimulation({ enabled: false });
 });
 
-// Test 4: Reject invalid failure rate
+// Test 6: Reject invalid failure rate
 test("Simulation should reject invalid failure rate", () => {
     assert.throws(
         () => simulationBreaker.configureSimulation({
@@ -83,7 +141,7 @@ test("Simulation should reject invalid failure rate", () => {
     );
 });
 
-// Test 5: Reject invalid response delay
+// Test 7: Reject invalid response delay
 test("Simulation should reject invalid response delay", () => {
     assert.throws(
         () => simulationBreaker.configureSimulation({
@@ -94,7 +152,7 @@ test("Simulation should reject invalid response delay", () => {
     );
 });
 
-// Test 6: Preserve backward-compatible failure controls
+// Test 8: Preserve backward-compatible failure controls
 test("Simulation should preserve backward-compatible failure controls", () => {
     simulationBreaker.setFailureMode(true);
 

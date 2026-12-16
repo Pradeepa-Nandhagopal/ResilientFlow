@@ -92,3 +92,24 @@ test("Bulkhead should remove timed-out requests from the waiting queue", async (
     );
     assert.equal(bulkhead.getStats().waitingRequests, 0);
 });
+
+test("Bulkhead should release its slot when a task throws an error", async () => {
+    await assert.rejects(
+        bulkhead.execute(async () => {
+            throw new Error("Inventory processing failed");
+        }),
+        /Inventory processing failed/
+    );
+
+    const stats = bulkhead.getStats();
+
+    assert.equal(stats.activeRequests, 0);
+    assert.equal(stats.waitingRequests, 0);
+
+    const result = await bulkhead.execute(
+        async () => "Fresh request successful"
+    );
+
+    assert.equal(result, "Fresh request successful");
+    assert.equal(bulkhead.getStats().activeRequests, 0);
+});
