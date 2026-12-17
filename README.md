@@ -312,4 +312,26 @@ No application behavior was intentionally replaced outside the centralized error
 - Add integration tests for controllers, MongoDB, startup, and unknown-route behavior.
 - Add a frontend build/lint verification record and environment-specific CORS configuration.
 - Add graceful shutdown and health/readiness endpoints.
-- Add screenshots to the placeholder section after completing local runs.
+
+## Application Screenshots
+
+### Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+### Circuit Breaker - Open State
+![Circuit Breaker Open](screenshots/circuit-breaker-open.png)
+
+### Circuit Breaker - Half Open State
+![Half Open](screenshots/half-open.png)
+
+### Bulkhead
+![Bulkhead](screenshots/bulkhead.png)
+
+### Health Monitoring
+![Health Monitoring](screenshots/health-monitoring.png)
+
+### Live Request Log
+![Live Request Log](screenshots/live-request-log.png)
+
+### Failure Simulation
+![Simulation Results](screenshots/simulation-results.png)
