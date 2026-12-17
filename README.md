@@ -227,42 +227,6 @@ The existing repository instructions also document this focused test-name comman
 npm test -- --test-name-pattern="Bulkhead should allow requests within concurrency limit"
 ```
 
-## Screenshots
-
-> Replace the placeholders below with repository-owned screenshots after running the application.
-
-### Dashboard Overview
-
-<!-- Screenshot placeholder:
-Add an image here showing the dashboard's analytics cards and successful-versus-failed bar chart.
--->
-
-**Screenshot placeholder:** `dashboard-overview.png`
-
-### Circuit Breaker View
-
-<!-- Screenshot placeholder:
-Add an image here showing the circuit state, failure controls, and recent request history.
--->
-
-**Screenshot placeholder:** `circuit-breaker-view.png`
-
-### Bulkhead View
-
-<!-- Screenshot placeholder:
-Add an image here showing active, waiting, peak, and maximum concurrency values.
--->
-
-**Screenshot placeholder:** `bulkhead-view.png`
-
-### Request History
-
-<!-- Screenshot placeholder:
-Add an image here showing persisted request records and their status/circuit-state details.
--->
-
-**Screenshot placeholder:** `request-history.png`
-
 ## AI Development Experience – Code0
 
 This project and its documentation received AI-assisted development support through Code0. The following entries are based on completed task records in [`.code0/tasks/`](./.code0/tasks/).
