@@ -263,21 +263,32 @@ Add an image here showing persisted request records and their status/circuit-sta
 
 **Screenshot placeholder:** `request-history.png`
 
-## AI Development Experience
+## AI Development Experience – Code0
 
-This project and its documentation received AI-assisted development support through CodeZero.
+This project and its documentation received AI-assisted development support through Code0. The following entries are based on completed task records in [`.code0/tasks/`](./.code0/tasks/).
 
-Documented activities in this repository include:
+### 1. Centralized Express Error Handling
 
-- Reviewing `server.js`, route modules, controllers, Mongoose models, bulkhead and circuit-breaker services, and existing tests.
-- Identifying architecture, error-handling, validation, resilience-state, and test coverage risks.
-- Adding centralized Express error middleware for malformed JSON and consistent JSON error responses.
-- Redacting stack traces and database details from client responses.
-- Updating the history and analytics controllers to delegate unexpected database failures to centralized middleware.
-- Adding five HTTP-level error-handler tests and running the complete server test suite.
-- Reviewing API routes and adding dependency-free validation for unsupported query parameters and non-empty request bodies.
-- Adding three focused API input-validation tests and running the complete backend server suite.
-- Creating this root README from the verified repository source and package manifests.
+- **Task:** Implement reusable Express error handling for malformed JSON and application/database errors while preserving existing API responses.
+- **Code0 contribution:** Added reusable error middleware, connected it to the application, prevented database details from being exposed, and added focused error-handler tests.
+- **Verification:** Ran the complete backend suite: 24 passed, 0 failed.
+- **Outcome:** More consistent API errors without exposing internal database details.
+- **Task evidence:** [`6b217f2164032c35505429c9.md`](./.code0/tasks/6b217f2164032c35505429c9.md)
+
+### 2. Backend API Input Validation
+
+- **Task:** Review and improve backend API input validation.
+- **Code0 contribution:** Added route validation for unsupported query parameters and request bodies, with tests for validation and simulation configuration.
+- **Verification:** The suite includes seven API input-validation tests; the complete backend suite passed 24 tests.
+- **Outcome:** Invalid or unsupported route inputs are rejected consistently.
+- **Task evidence:** [`6b218b41cefa7ecc4367eb85.md`](./.code0/tasks/6b218b41cefa7ecc4367eb85.md)
+
+### 3. Verified Root README
+
+- **Task:** Create a professional root README using verified repository features, commands, routes, tests, and UI components.
+- **Code0 contribution:** Created this README as a repository-level guide based on the project implementation and package manifests.
+- **Outcome:** A centralized guide to the project's setup, features, routes, and tests.
+- **Task evidence:** [`6b218420a25f3964b64b0df7.md`](./.code0/tasks/6b218420a25f3964b64b0df7.md)
 
 No application behavior was intentionally replaced outside the centralized error-handling implementation described here.
 
@@ -299,7 +310,6 @@ No application behavior was intentionally replaced outside the centralized error
 - Add pagination and filtering for request history and analytics.
 - Add Mongoose indexes and validation for response time and HTTP method fields.
 - Add integration tests for controllers, MongoDB, startup, and unknown-route behavior.
-- Add bulkhead exception-path and circuit timeout/half-open recovery tests.
 - Add a frontend build/lint verification record and environment-specific CORS configuration.
 - Add graceful shutdown and health/readiness endpoints.
 - Add screenshots to the placeholder section after completing local runs.
