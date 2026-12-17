@@ -218,10 +218,9 @@ npm test
 
 Verified server-suite result:
 
-- 12 tests passed
+- 24 tests passed
 - 0 tests failed
-- Includes 2 circuit-breaker tests, 2 bulkhead tests, 5 error-handler tests, and 3 API input-validation tests
-
+- Includes circuit-breaker, bulkhead concurrency, simulation configuration, error-handling, and API input-validation tests.
 The existing repository instructions also document this focused test-name command:
 
 ```powershell
